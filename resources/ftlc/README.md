@@ -1,15 +1,15 @@
-# FTLC проти GCC і Clang: код до статті
+# FTLC against GCC and Clang: code behind the article
 
-[Стаття](https://nikitasolonko.dev/uk/posts/ftlc/) порівнює FTLC 0.4.28 з GCC і Clang.
+The [article](https://nikitasolonko.dev/uk/posts/ftlc/) (in Ukrainian) compares FTLC 0.4.28 with GCC and Clang.
 
-| Файл | Що робить |
+| File | What it does |
 |---|---|
-| `fetch_deps.sh` | завантажує FTLC, SQLite, Stockfish і RocksDB у `deps/` |
-| `measure.py` | міряє час збірки SQLite, Stockfish і RocksDB та швидкість SQLite і Stockfish |
-| `test.py` | запускає тести SQLite і Stockfish, зібраних кожним компілятором |
-| `alias_bug.cpp` | програма, для якої FTLC генерує неправильний код |
+| `fetch_deps.sh` | downloads FTLC, SQLite, Stockfish and RocksDB into `deps/` |
+| `measure.py` | measures the build time of SQLite, Stockfish and RocksDB, and the speed of SQLite and Stockfish |
+| `test.py` | runs the tests of SQLite and Stockfish built with each compiler |
+| `alias_bug.cpp` | a program FTLC generates wrong code for |
 
-Потрібні Linux на x86-64, GCC, Clang і Python 3.
+Requires Linux on x86-64, GCC, Clang and Python 3.
 
 ```sh
 ./fetch_deps.sh
@@ -17,4 +17,4 @@
 ./test.py
 ```
 
-FTLC - це завантажений бінарник, тому запускати його краще в ізольованому середовищі без доступу до мережі й домашньої теки.
+FTLC is a downloaded binary, so it is better to run it in an isolated environment without access to the network or your home directory.
