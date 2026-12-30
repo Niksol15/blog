@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Build time of SQLite, Stockfish and RocksDB with GCC, Clang and FTLC, and the speed of what they build.
 
-Usage: ./measure.py [build] [speed] [phases] [rocksdb]     all by default, about 40 minutes
+Usage: ./measure.py [build] [speed] [phases] [rocksdb] [memory]     all by default, about 45 minutes
 
 build   Every compiler on 1, 2, 4, 8 and 16 threads. GCC and Clang compile each file in its own process, like
         `make -jN`, and then link. FTLC compiles the whole program with one command and `-j N`. Its cache is off.
 speed   speedtest1 of SQLite and `bench` of Stockfish, one thread, pinned to one core.
 phases  How much of the build is parsing, and how much of that is headers.
 rocksdb The library with its simple_example.cc on 16 threads, without optional dependencies.
+memory  Peak memory of the same builds on 16 threads: all compiler processes together and the largest one.
 
 Prints the median and the largest deviation from it. Run fetch_deps.sh first. For stable numbers close everything
 else and choose the performance power profile. Threads are pinned to the first N CPUs: here 0-7 are separate cores
@@ -20,6 +21,7 @@ import shlex
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -128,6 +130,41 @@ def measure_rocksdb():
     report(f"RocksDB, {len(rocksdb_files())} files: build on 16 threads, seconds", samples)
 
 
+def peak_memory(action):
+    """Peak memory of all processes the action starts and of the largest one, GB. Shared pages count once (PSS)."""
+    peaks = [0, 0]
+    finished = threading.Event()
+
+    def watch():
+        while not finished.wait(0.02):
+            sizes = [0]
+            for process in Path("/proc").glob("[0-9]*"):
+                try:
+                    if int(process.name) != os.getpid() and os.getpgid(int(process.name)) == os.getpgrp():
+                        sizes.append(int(re.search(r"^Pss:\s+(\d+)", (process / "smaps_rollup").read_text(), re.M)[1]))
+                except (OSError, TypeError):
+                    pass  # the process has finished
+            peaks[:] = max(peaks[0], sum(sizes)), max(peaks[1], max(sizes))
+
+    watcher = threading.Thread(target=watch)
+    watcher.start()
+    try:
+        action()
+    finally:
+        finished.set()
+        watcher.join()
+    return [kilobytes * 1024 / 1e9 for kilobytes in peaks]
+
+
+def measure_memory():
+    os.sched_setaffinity(0, range(16))
+    print("\nPeak memory of a build on 16 threads, GB")
+    for project, build_project in [("SQLite", build_sqlite), ("Stockfish", build_stockfish), ("RocksDB", build_rocksdb)]:
+        for compiler in COMPILERS:
+            total, largest = peak_memory(lambda: build_project(compiler, 16))
+            print(f"  {project + ', ' + compiler:22} {total:6.2f}, the largest process {largest:5.2f}", flush=True)
+
+
 def report(title, samples):
     print(f"\n{title}")
     for name, values in samples.items():
@@ -201,7 +238,8 @@ def measure_phases():
 
 
 if __name__ == "__main__":
-    parts = {"build": measure_builds, "speed": measure_speed, "phases": measure_phases, "rocksdb": measure_rocksdb}
+    parts = {"build": measure_builds, "speed": measure_speed, "phases": measure_phases, "rocksdb": measure_rocksdb,
+             "memory": measure_memory}
     chosen = sys.argv[1:] or list(parts)
     if not set(chosen) <= set(parts):
         sys.exit(__doc__)
